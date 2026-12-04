@@ -345,3 +345,38 @@ class EnvoiBrevoTest(TestCase):
         self.assertEqual(corps["to"], [{"email": "awa@exemple.com"}])
         self.assertIn("/comptes/nouveau-mot-de-passe/", corps["textContent"])
         self.assertIn("Bonjour Awa", corps["textContent"])
+
+
+class ProtectionBaseTest(TestCase):
+    """RLS Supabase et vérification de la base (voir comptes/securite_base.py)."""
+
+    def test_sans_effet_hors_postgresql(self):
+        from comptes.securite_base import proteger_tables_publiques
+
+        # Les tests tournent sur SQLite : rien à protéger, et aucune erreur.
+        self.assertEqual(proteger_tables_publiques(), [])
+
+    def test_erreur_ne_bloque_pas_la_migration(self):
+        from unittest import mock
+
+        from comptes import securite_base
+
+        with mock.patch.object(
+            securite_base, "proteger_tables_publiques", side_effect=RuntimeError("refus")
+        ), self.assertLogs("comptes.securite_base", level="ERROR"):
+            securite_base.apres_migration(sender=None)
+
+    def test_sante_base_repond(self):
+        reponse = self.client.get("/sante/base/")
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.content, b"ok")
+
+    def test_sante_base_signale_une_base_indisponible(self):
+        from unittest import mock
+
+        with mock.patch(
+            "django.db.backends.utils.CursorWrapper.execute",
+            side_effect=Exception("base en pause"),
+        ):
+            reponse = self.client.get("/sante/base/")
+        self.assertEqual(reponse.status_code, 503)

@@ -1,0 +1,40 @@
+# Garde le site et sa base éveillés.
+#
+# Sur le plan gratuit, Supabase met le projet en pause après 7 jours sans
+# activité : la base s'arrête et plus personne ne peut se connecter au site
+# (c'est arrivé le 26/11/2026). Une requête par jour qui interroge la base
+# suffit à l'éviter, et réveille aussi l'instance Systalink.
+#
+# GitHub désactive les tâches planifiées d'un dépôt public après 60 jours
+# sans commit : la réactiver alors depuis l'onglet Actions.
+
+name: Maintien de l'activité
+
+on:
+  schedule:
+    - cron: "17 6 * * *"  # chaque jour vers 6 h 17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://green-dev-africa-92575681.platform-systalink.com
+    steps:
+      - name: Interroger la base via le site
+        run: |
+          # /sante/base/ exécute « SELECT 1 ». Tant que cette version n'est
+          # pas déployée, un lien de partage inexistant fait aussi lire la
+          # base (réponse 404 attendue).
+          for chemin in /sante/base/ /r/maintien-activite/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 20 -m 90 "$SITE$chemin" || true)
+            echo "$chemin → $code"
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 90 "$SITE/sante/base/" || true)
+          if [ "$code" = "503" ]; then
+            echo "::error::La base ne répond pas : vérifier le projet Supabase (pause ?)"
+            exit 1
+          fi

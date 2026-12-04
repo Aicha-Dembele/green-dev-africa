@@ -16,8 +16,26 @@ def sante(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
+def sante_base(request):
+    """Vérifie que la base répond, avec une requête minimale.
+
+    Appelée chaque jour par .github/workflows/maintien-activite.yml : sur le
+    plan gratuit, Supabase met le projet en pause après 7 jours sans activité,
+    et le site ne peut alors plus connecter personne.
+    """
+    from django.db import connection
+
+    try:
+        with connection.cursor() as curseur:
+            curseur.execute("SELECT 1")
+    except Exception:
+        return HttpResponse("base indisponible", status=503, content_type="text/plain")
+    return HttpResponse("ok", content_type="text/plain")
+
+
 urlpatterns = [
     path("sante/", sante, name="sante"),
+    path("sante/base/", sante_base, name="sante_base"),
     path("admin/", admin.site.urls),
     path("tarifs/", tarifs, name="tarifs"),
     path("comptes/", include("comptes.urls")),
